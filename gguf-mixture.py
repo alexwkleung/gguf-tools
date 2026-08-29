@@ -84,10 +84,15 @@ for label, url in [(a.split('=')[0], a.split('=',1)[1]) for a in sys.argv[1:]]:
 
 BLK={'F32':(1,4),'F16':(1,2),'BF16':(1,2),'Q4_K':(256,144),'Q5_K':(256,176),'Q6_K':(256,210),
  'Q8_0':(32,34),'Q2_K':(256,84),'IQ2_XXS':(256,66),'IQ2_XS':(256,74),'IQ2_S':(256,82),
- 'IQ3_XXS':(256,98),'IQ3_S':(256,110),'IQ4_XS':(256,136),'Q3_K':(256,110)}
+ 'IQ3_XXS':(256,98),'IQ3_S':(256,110),'IQ4_XS':(256,136),'Q3_K':(256,110),
+ # 1-bit + legacy types: unsloth "UD-" files mix these INTO a nominally 3-bit file, so a
+ # table missing them KeyErrors on exactly the files this tool exists to compare.
+ 'IQ1_S':(256,50),'IQ1_M':(256,52),'IQ4_NL':(32,18),
+ 'Q4_0':(32,18),'Q4_1':(32,20),'Q5_0':(32,22),'Q5_1':(32,24)}
 def nbytes(dims,t):
     n=1
     for d in dims: n*=d
+    if t not in BLK: raise SystemExit(f'gguf-mixture: unknown quant type {t!r} -- add its block size to BLK')
     b,s=BLK[t]; return n//b*s
 print('\n===== byte budget (MiB) =====')
 print(f'{"file":14s} {"total":>9s} {"experts":>9s} {"always-on":>10s} {"embd+out":>9s}')
