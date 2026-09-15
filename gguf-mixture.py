@@ -14,7 +14,8 @@ import sys, struct, urllib.request, collections
 GGML_NAMES = {0:'F32',1:'F16',2:'Q4_0',3:'Q4_1',6:'Q5_0',7:'Q5_1',8:'Q8_0',9:'Q8_1',
  10:'Q2_K',11:'Q3_K',12:'Q4_K',13:'Q5_K',14:'Q6_K',15:'Q8_K',16:'IQ2_XXS',17:'IQ2_XS',
  18:'IQ3_XXS',19:'IQ1_S',20:'IQ4_NL',21:'IQ3_S',22:'IQ2_S',23:'IQ4_XS',24:'I8',25:'I16',
- 26:'I32',27:'I64',28:'F64',29:'IQ1_M',30:'BF16',34:'TQ1_0',35:'TQ2_0'}
+ 26:'I32',27:'I64',28:'F64',29:'IQ1_M',30:'BF16',34:'TQ1_0',35:'TQ2_0',
+ 39:'MXFP4',40:'NVFP4',41:'Q1_0',42:'Q2_0'}
 
 def fetch(url, n):
     req = urllib.request.Request(url, headers={'Range': f'bytes=0-{n-1}', 'User-Agent':'curl/8'})
@@ -88,7 +89,11 @@ BLK={'F32':(1,4),'F16':(1,2),'BF16':(1,2),'Q4_K':(256,144),'Q5_K':(256,176),'Q6_
  # 1-bit + legacy types: unsloth "UD-" files mix these INTO a nominally 3-bit file, so a
  # table missing them KeyErrors on exactly the files this tool exists to compare.
  'IQ1_S':(256,50),'IQ1_M':(256,52),'IQ4_NL':(32,18),
- 'Q4_0':(32,18),'Q4_1':(32,20),'Q5_0':(32,22),'Q5_1':(32,24)}
+ 'Q4_0':(32,18),'Q4_1':(32,20),'Q5_0':(32,22),'Q5_1':(32,24),
+ # DeepSeek-V4 files carry I32 hash-router tables (ffn_gate_tid2eid) and MXFP4 experts
+ # (native fp4 checkpoint); sizes from ggml-common.h (mxfp4: 1 scale byte + 16 nibble-bytes / 32).
+ 'I8':(1,1),'I16':(1,2),'I32':(1,4),'I64':(1,8),'F64':(1,8),
+ 'MXFP4':(32,17),'NVFP4':(64,36),'Q1_0':(128,18),'Q2_0':(64,18)}
 def nbytes(dims,t):
     n=1
     for d in dims: n*=d
