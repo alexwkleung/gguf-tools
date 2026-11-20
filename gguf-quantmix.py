@@ -36,7 +36,7 @@ GGML_TYPE = {
     10:'Q2_K', 11:'Q3_K', 12:'Q4_K', 13:'Q5_K', 14:'Q6_K', 15:'Q8_K',
     16:'IQ2_XXS', 17:'IQ2_XS', 18:'IQ3_XXS', 19:'IQ1_S', 20:'IQ4_NL', 21:'IQ3_S',
     22:'IQ2_S', 23:'IQ4_XS', 24:'I8', 25:'I16', 26:'I32', 27:'I64', 28:'F64',
-    29:'IQ1_M', 30:'BF16', 36:'MXFP4',
+    29:'IQ1_M', 30:'BF16', 39:'MXFP4', 40:'NVFP4', 41:'Q1_0', 42:'Q2_0',
 }
 # (elements per block, bytes per block)
 BLOCK = {
@@ -45,6 +45,7 @@ BLOCK = {
     'Q2_K':(256,84), 'Q3_K':(256,110), 'Q4_K':(256,144), 'Q5_K':(256,176), 'Q6_K':(256,210),
     'IQ1_S':(256,50), 'IQ1_M':(256,56), 'IQ2_XXS':(256,66), 'IQ2_XS':(256,74), 'IQ2_S':(256,82),
     'IQ3_XXS':(256,98), 'IQ3_S':(256,110), 'IQ4_NL':(32,18), 'IQ4_XS':(256,136), 'MXFP4':(32,17),
+    'NVFP4':(64,36), 'Q1_0':(128,18), 'Q2_0':(64,18),
 }
 BIG_ARRAY_KEYS = {'tokenizer.ggml.tokens', 'tokenizer.ggml.token_type',
                   'tokenizer.ggml.merges', 'tokenizer.ggml.scores'}
