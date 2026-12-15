@@ -1,0 +1,131 @@
+From 59710de8b4c34cda67fdfcc9e14219fd6cd190a8 Mon Sep 17 00:00:00 2001
+From: Alex Leung <alexleung25@outlook.com>
+Date: Thu, 22 Oct 2026 20:54:10 -0700
+Subject: [PATCH] model: per-layer routed-expert count for qwen35moe (locally
+ pruned MoE)
+
+expert_count may be an n_layer array; n_expert keeps the max for code that
+only knows the scalar. qwen35moe sizes each layer's expert tensors and router
+from its own count, and the graph reads it from the router tensor.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/llama-hparams.cpp    |  8 ++++++++
+ src/llama-hparams.h      |  4 ++++
+ src/llama-model.cpp      |  6 +++++-
+ src/models/qwen35moe.cpp | 18 ++++++++++--------
+ 4 files changed, 27 insertions(+), 9 deletions(-)
+
+diff --git a/src/llama-hparams.cpp b/src/llama-hparams.cpp
+index 6a820c61c..10cca40f1 100644
+--- a/src/llama-hparams.cpp
++++ b/src/llama-hparams.cpp
+@@ -71,6 +71,14 @@ uint32_t llama_hparams::n_ff(uint32_t il) const {
+     GGML_ABORT("fatal error");
+ }
+ 
++uint32_t llama_hparams::n_expert_l(uint32_t il) const {
++    if (il < n_layer_all && n_expert_arr[il] > 0) {
++        return n_expert_arr[il];
++    }
++
++    return n_expert;
++}
++
+ uint32_t llama_hparams::n_gqa(uint32_t il) const {
+     const uint32_t n_head    = this->n_head(il);
+     const uint32_t n_head_kv = this->n_head_kv(il);
+diff --git a/src/llama-hparams.h b/src/llama-hparams.h
+index 1411692a8..9a7ac975f 100644
+--- a/src/llama-hparams.h
++++ b/src/llama-hparams.h
+@@ -91,6 +91,9 @@ struct llama_hparams {
+     std::array<uint32_t, LLAMA_MAX_LAYERS> n_head_arr;
+     std::array<uint32_t, LLAMA_MAX_LAYERS> n_head_kv_arr;
+     std::array<uint32_t, LLAMA_MAX_LAYERS> n_ff_arr;
++    // per-layer routed-expert count; 0 = use n_expert (a locally pruned MoE may keep a different
++    // number of experts in each layer, stored as an array under the usual expert_count key)
++    std::array<uint32_t, LLAMA_MAX_LAYERS> n_expert_arr;
+ 
+     uint32_t n_layer_dense_lead = 0;
+     uint32_t n_lora_q           = 0;
+@@ -380,6 +383,7 @@ struct llama_hparams {
+     uint32_t n_head_kv(uint32_t il = 0) const;
+ 
+     uint32_t n_ff(uint32_t il = 0) const;
++    uint32_t n_expert_l(uint32_t il) const;
+ 
+     uint32_t n_gqa(uint32_t il = 0) const;
+ 
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+index 65a6702ce..b3f60fec9 100644
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -1223,7 +1223,11 @@ void llama_model_base::load_hparams(llama_model_loader & ml) {
+     ml.get_key(LLM_KV_POOLING_TYPE,            hparams.pooling_type,    false);
+     ml.get_key(LLM_KV_BLOCK_COUNT,             hparams.n_layer_all);
+     GGML_ASSERT(hparams.n_layer_all > 0 && hparams.n_layer_all <= LLAMA_MAX_LAYERS);
+-    ml.get_key(LLM_KV_EXPERT_COUNT,            hparams.n_expert,        false);
++    std::fill(hparams.n_expert_arr.begin(), hparams.n_expert_arr.end(), 0);
++    if (ml.get_key_or_arr(LLM_KV_EXPERT_COUNT, hparams.n_expert_arr, hparams.n_layer_all, false)) {
++        // n_expert stays the upper bound for code that only knows the scalar
++        hparams.n_expert = *std::max_element(hparams.n_expert_arr.begin(), hparams.n_expert_arr.begin() + hparams.n_layer_all);
++    }
+     ml.get_key(LLM_KV_EXPERT_USED_COUNT,       hparams.n_expert_used,   false);
+     ml.get_key(LLM_KV_EXPERT_GROUP_COUNT,      hparams.n_expert_groups, false);
+     ml.get_key(LLM_KV_EXPERT_GROUP_USED_COUNT, hparams.n_group_used,    false);
+diff --git a/src/models/qwen35moe.cpp b/src/models/qwen35moe.cpp
+index 38f2a5798..b5a616b4e 100644
+--- a/src/models/qwen35moe.cpp
++++ b/src/models/qwen35moe.cpp
+@@ -96,9 +96,10 @@ void llama_model_qwen35moe::load_arch_tensors(llama_model_loader & ml) {
+         }
+ 
+         // Routed experts
+-        layer.ffn_gate_inp  = create_tensor(tn(LLM_TENSOR_FFN_GATE_INP,  "weight", il), { n_embd, n_expert }, flags);
+-        layer.ffn_down_exps = create_tensor(tn(LLM_TENSOR_FFN_DOWN_EXPS, "weight", il), { n_ff_exp, n_embd, n_expert }, flags);
+-        create_tensor_gate_up_exps(layer, il, n_embd, n_ff_exp, n_expert, flags);
++        const int64_t n_expert_il = hparams.n_expert_l(il);
++        layer.ffn_gate_inp  = create_tensor(tn(LLM_TENSOR_FFN_GATE_INP,  "weight", il), { n_embd, n_expert_il }, flags);
++        layer.ffn_down_exps = create_tensor(tn(LLM_TENSOR_FFN_DOWN_EXPS, "weight", il), { n_ff_exp, n_embd, n_expert_il }, flags);
++        create_tensor_gate_up_exps(layer, il, n_embd, n_ff_exp, n_expert_il, flags);
+ 
+         // Shared experts
+         layer.ffn_gate_inp_shexp = create_tensor(tn(LLM_TENSOR_FFN_GATE_INP_SHEXP, "weight", il), { n_embd }, flags);
+@@ -123,9 +124,10 @@ void llama_model_qwen35moe::load_arch_tensors(llama_model_loader & ml) {
+         layer.attn_k_norm = create_tensor(tn(LLM_TENSOR_ATTN_K_NORM, "weight", il), { n_embd_head_k }, mtp_flags);
+ 
+         // Routed experts
+-        layer.ffn_gate_inp  = create_tensor(tn(LLM_TENSOR_FFN_GATE_INP,  "weight", il), { n_embd, n_expert }, mtp_flags);
+-        layer.ffn_down_exps = create_tensor(tn(LLM_TENSOR_FFN_DOWN_EXPS, "weight", il), { n_ff_exp, n_embd, n_expert }, mtp_flags);
+-        create_tensor_gate_up_exps(layer, il, n_embd, n_ff_exp, n_expert, mtp_flags);
++        const int64_t n_expert_il = hparams.n_expert_l(il);
++        layer.ffn_gate_inp  = create_tensor(tn(LLM_TENSOR_FFN_GATE_INP,  "weight", il), { n_embd, n_expert_il }, mtp_flags);
++        layer.ffn_down_exps = create_tensor(tn(LLM_TENSOR_FFN_DOWN_EXPS, "weight", il), { n_ff_exp, n_embd, n_expert_il }, mtp_flags);
++        create_tensor_gate_up_exps(layer, il, n_embd, n_ff_exp, n_expert_il, mtp_flags);
+ 
+         // Shared experts
+         layer.ffn_gate_inp_shexp = create_tensor(tn(LLM_TENSOR_FFN_GATE_INP_SHEXP, "weight", il), { n_embd }, mtp_flags);
+@@ -505,7 +507,7 @@ ggml_tensor * llama_model_qwen35moe::graph::build_layer_ffn(ggml_tensor * cur, c
+             model.layers[il].ffn_gate_exps,
+             model.layers[il].ffn_down_exps,
+             nullptr,
+-            n_expert, n_expert_used,
++            model.layers[il].ffn_gate_inp->ne[1], n_expert_used,
+             LLM_FFN_SILU, true,
+             hparams.expert_weights_scale,
+             LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX, il,
+@@ -683,7 +685,7 @@ llama_model_qwen35moe::graph_mtp::graph_mtp(const llama_model & model, const llm
+             layer.ffn_gate_exps,
+             layer.ffn_down_exps,
+             nullptr,
+-            n_expert, n_expert_used,
++            layer.ffn_gate_inp->ne[1], n_expert_used,
+             LLM_FFN_SILU, true,
+             hparams.expert_weights_scale,
+             LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX, il,
+
+base-commit: d7bd3bfcad3e29c7e49fd26f38c79ee3e9a3fd6b
+-- 
+2.50.1 (Apple Git-155)
+
