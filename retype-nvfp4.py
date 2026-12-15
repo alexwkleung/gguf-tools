@@ -14,7 +14,7 @@ header. Every other tensor is byte-identical to SRC. Per-expert `.scale` tensors
 graph applies them after the matmul whatever the weight type.
 
 Needs a gguf-py that knows NVFP4 (pip gguf 0.19 does not): GGUF_PY=<llama.cpp>/gguf-py, default
-~/git/llama.cpp-inkling/gguf-py.
+~/Git/inkling-2-mini-metal/llama.cpp/gguf-py (the tree its build.sh makes).
 
 Usage: python3 -I retype-nvfp4.py SRC DST [workers]
 """
@@ -22,7 +22,7 @@ import os, shutil, sys, time
 from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.environ.get("GGUF_PY", os.path.expanduser("~/git/llama.cpp-inkling/gguf-py")))
+sys.path.insert(0, os.environ.get("GGUF_PY", os.path.expanduser("~/Git/inkling-2-mini-metal/llama.cpp/gguf-py")))
 sys.path.insert(1, HERE)
 import numpy as np
 import gguf

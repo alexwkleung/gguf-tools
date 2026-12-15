@@ -29,13 +29,14 @@ IQ4_NL (iq4nl.py, imatrix-weighted; W must be a multiple of 32). The rest is unt
 import argparse
 import heapq
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path.home() / "git/llama.cpp-moeprune/gguf-py"))
+sys.path.insert(0, os.environ.get("GGUF_PY", str(Path.home() / "git/llama.cpp-moeprune/gguf-py")))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I drops the script dir; iq4nl lives here
 import gguf  # noqa: E402
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Clone a published GGUF's bit allocation as a llama-quantize recipe -- from its header alone.
 
-Reads the tensor directory (ranged GET for a URL, see gguf-quantmix.py) and writes a
+Reads the tensor directory (ranged GET for a URL, see gguf_header.py) and writes a
 --tensor-type-file with ONE ANCHORED LINE PER TENSOR (`^blk\\.3\\.ffn_up_exps\\.weight$=iq2_s`), so
 nothing is left to llama-quantize's name heuristics, plus the two types that file cannot set.
 Requantize your own weights with it and every tensor gets the publisher's type -> the same bytes,
@@ -17,12 +17,10 @@ Usage:
 Unquantized tensors (F32/F16/BF16) are skipped: llama-quantize leaves norms, the router and the
 1-D tensors alone on its own, and an F32 entry in the file is not a valid quant target.
 """
-import importlib.util, os, re, sys
+import os, re, sys
 
-_spec = importlib.util.spec_from_file_location(
-    "gguf_quantmix", os.path.join(os.path.dirname(os.path.abspath(__file__)), "gguf-quantmix.py"))
-qm = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(qm)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
+import gguf_header  # noqa: E402
 
 # general.file_type -> the llama-quantize ftype name. Only used as the base type; every quantized
 # tensor is overridden by the recipe anyway.
@@ -34,29 +32,8 @@ UNQUANT = {"F32", "F16", "BF16", "F64"}
 
 
 def tensors(src):
-    r = qm.Reader(qm.read_header(src))
-    magic, _, n_tensors, n_kv = r.unpack("<4sIQQ")
-    if magic != b"GGUF":
-        sys.exit(f"{src}: not a GGUF file")
-    kv = {}
-    for _ in range(n_kv):
-        k = r.string()
-        (t,) = r.unpack("<I")
-        kv[k] = r.value(t)
-    out = []
-    for _ in range(n_tensors):
-        name = r.string()
-        (ndim,) = r.unpack("<I")
-        dims = [r.unpack("<Q")[0] for _ in range(ndim)]
-        (tt,) = r.unpack("<I")
-        r.unpack("<Q")
-        gt = qm.GGML_TYPE.get(tt, f"?{tt}")
-        n = 1
-        for d in dims:
-            n *= d
-        eb, bb = qm.BLOCK.get(gt, (1, 4))
-        out.append((name, dims, gt, n * bb // eb))
-    return kv, out
+    h = gguf_header.load(src)
+    return h.kv, [(t.name, t.dims, t.type, t.nbytes) for t in h.tensors]
 
 
 def main():
@@ -85,7 +62,7 @@ def main():
         fh.write("\n".join(lines) + "\n")
     ft = FTYPE.get(kv.get("general.file_type"), "?")
     print(f"FTYPE={ft} EMBD={(embd or 'none').lower()} OUTPUT={output.lower()} "
-          f"BYTES={sum(b for *_, b in ts)} TENSORS={len(ts)} RECIPE_LINES={len(lines)}")
+          f"BYTES={'?' if any(b is None for *_, b in ts) else sum(b for *_, b in ts)} TENSORS={len(ts)} RECIPE_LINES={len(lines)}")
 
 
 if __name__ == "__main__":
