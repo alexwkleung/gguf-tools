@@ -5,8 +5,7 @@ allocation from its header, cloning that allocation as a `llama-quantize` recipe
 byte-exactly, and pruning MoE experts. Nothing here runs a model; every tool streams a file
 (or reads only its header) and works on any machine regardless of model size.
 
-Split out of [local-llm-setup](https://github.com/alexwkleung/local-llm-setup) on 2026-12-14 with
-the files' git history. That repo uses this one as a submodule at `gguf-tools/`.
+Split out of a local model-serving setup on 2026-12-14, with the files' git history.
 
 | tool | what it does | needs |
 |---|---|---|
