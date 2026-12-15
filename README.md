@@ -47,3 +47,7 @@ keeps reproducing:
 Verified at the split: all three header tools give byte-identical output to the originals on 9
 local GGUFs (unsloth UD mixes, Inkling, a Qwen4 split shard, a per-layer `expert_count` prune,
 gemma-4, gpt-oss) and over HTTP, apart from the IQ1_M fix.
+
+## License
+
+MIT (`LICENSE`). `iq4nl.py` ports ggml's IQ4_NL quantizer, so it also carries ggml's MIT notice.

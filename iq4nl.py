@@ -7,6 +7,9 @@ signed max, then 2*NTRY+1 scale trials, keeping the one with the best weighted f
 weights each column as qw * sqrt(sigma2 + x^2), exactly as ggml does when quant_weights are given.
 
 Block layout (block_iq4_nl): fp16 d, then 16 bytes qs with qs[j] = L[j] | L[j+16] << 4.
+
+Derived from ggml (https://github.com/ggml-org/ggml), Copyright (c) 2023-2026 The ggml authors,
+used under the MIT License; that notice applies to the ported algorithm and its constants.
 """
 import numpy as np
 
